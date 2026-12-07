@@ -1507,7 +1507,6 @@ function srvReq(url, body) {
 
 function bitunixReq(ep, body) {
   if (activeExchange !== 'bitunix') {
-      showToast('Ejecución en ' + activeExchange.toUpperCase() + ' todavía no disponible. Tus claves quedan guardadas.', 'error');
       return Promise.resolve(null);
   }
   var apiKey = document.getElementById('bitunixKey').value.trim();
@@ -1655,6 +1654,10 @@ function ejecutarDesdeCard(sym, uid, side, entrada, sl, tp, leverage, orderType)
     return;
   }
 
+  if (activeExchange === 'lbank') {
+    return ejecutarLbankMarket(sym, side, usdt, lev, slFinal, tramos, tipoOrden, precio);
+  }
+
   var totalRawQty = usdt * lev / precioEjecucion;
   var symParam = sym + 'USDT';
   var levBody = { symbol: symParam, leverage: lev };
@@ -1706,6 +1709,53 @@ function ejecutarDesdeCard(sym, uid, side, entrada, sl, tp, leverage, orderType)
     setTimeout(fetchOrders, 2000);
   }).catch(function(e) {
     showToast('Error de red al enviar', 'error');
+  });
+}
+
+function lbankCreds() {
+  var k = document.getElementById('lbankKey').value.trim();
+  var s = document.getElementById('lbankSecret').value.trim();
+  if (!k || !s) { showToast('Introduce credenciales LBank completas', 'error'); return null; }
+  return { apiKey: k, secret: s };
+}
+
+// Entrada a mercado con SL en la orden, y TPs como órdenes límite reduce-only por porcentaje
+function ejecutarLbankMarket(sym, side, usdt, lev, slFinal, tramos, tipoOrden, precio) {
+  if (tipoOrden !== 'market') {
+    showToast('En LBank por ahora solo se opera a MERCADO', 'warn');
+    return;
+  }
+  var creds = lbankCreds();
+  if (!creds) return;
+
+  var symParam = sym + 'USDT';
+  var qtyTotal = parseFloat((usdt * lev / precio).toFixed(3)); // confirmar unidad de GOLDUSDT en LBank
+  if (qtyTotal <= 0) { showToast('Cantidad muy pequeña', 'error'); return; }
+
+  showToast('Enviando entrada a LBANK. Recuerda tener ' + lev + 'x en la app de LBank.', '');
+
+  srvReq(RENDER_SERVER + '/lbank/order', Object.assign({}, creds, {
+    symbol: symParam, side: side, qty: qtyTotal, orderType: 'market', sl: slFinal
+  })).then(function(entry) {
+    if (!entry || entry.code !== 200) {
+      mostrarResultadoOrdenMulti(false, side, sym, usdt, precio, slFinal, '', lev, 'market',
+        (entry && (entry.message || entry.error)) || 'Error al abrir la posición');
+      return null;
+    }
+    return Promise.all(tramos.map(function(t) {
+      var qTramo = parseFloat((qtyTotal * t.pct / 100).toFixed(3));
+      return srvReq(RENDER_SERVER + '/lbank/order', Object.assign({}, creds, {
+        symbol: symParam, side: side, qty: qTramo, orderType: 'limit', price: t.price, reduceOnly: true
+      }));
+    })).then(function(tpRes) {
+      var allTp = tpRes.every(function(r) { return r && r.code === 200; });
+      var tpListHtml = tramos.map(function(t, i) {
+        return 'TP' + (i + 1) + ' (' + t.pct + '%): <span style="color:var(--up)">$' + t.price + '</span>';
+      }).join('<br>');
+      mostrarResultadoOrdenMulti(allTp, side, sym, usdt, precio, slFinal, tpListHtml, lev, 'market',
+        allTp ? 'Ejecutado correctamente' : 'Entrada abierta, pero algún TP falló. Revísalo en LBank.');
+      return null;
+    });
   });
 }
 
