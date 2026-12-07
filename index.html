@@ -1175,6 +1175,12 @@ body.active-bitunix .exec-type-row {
             <div class="field"><input type="password" id="bitunixSecret" placeholder="Bitunix Secret Key..." /></div>
           </div>
 
+          <div style="font-size:10px; color:var(--accent); margin-top:12px; margin-bottom:6px; font-family:'Space Mono', monospace; font-weight:700;">CONEXIÓN LBANK (SEÑALES DE ORO)</div>
+          <div id="panel-lbank">
+            <div class="field"><input type="password" id="lbankKey" placeholder="LBank API Key..." /></div>
+            <div class="field"><input type="password" id="lbankSecret" placeholder="LBank Secret Key..." /></div>
+          </div>
+
           <button class="btn btn-accent" onclick="conectar()" style="margin-top:10px;">Conectar Sistema</button>
         </div>
       </div>
@@ -1309,7 +1315,7 @@ function checkSessionExpiry() {
 setInterval(checkSessionExpiry, 60000);
 
 function loadSavedData() {
-  var fields = ['telegramId', 'anthropicKey', 'bitunixKey', 'bitunixSecret'];
+  var fields = ['telegramId', 'anthropicKey', 'bitunixKey', 'bitunixSecret', 'lbankKey', 'lbankSecret'];
   fields.forEach(function(f) {
     var val = localStorage.getItem('cm_' + f);
     if (val) {
@@ -1415,7 +1421,7 @@ function conectar() {
       return; 
   }
   
-  var fields = ['telegramId', 'anthropicKey', 'bitunixKey', 'bitunixSecret'];
+  var fields = ['telegramId', 'anthropicKey', 'bitunixKey', 'bitunixSecret', 'lbankKey', 'lbankSecret'];
   fields.forEach(function(f) {
     var el = document.getElementById(f);
     if(el) localStorage.setItem('cm_' + f, el.value.trim());
