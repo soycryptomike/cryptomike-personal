@@ -1169,14 +1169,19 @@ body.active-bitunix .exec-type-row {
           </div>
           <div class="field"><label>ANTHROPIC API KEY</label><input type="password" id="anthropicKey" placeholder="sk-ant-..." /></div>
           
-          <div style="font-size:10px; color:var(--accent); margin-top:12px; margin-bottom:6px; font-family:'Space Mono', monospace; font-weight:700;">CONEXIÓN BITUNIX (EJECUCIÓN)</div>
+          <div style="font-size:10px; color:var(--accent); margin-top:12px; margin-bottom:6px; font-family:'Space Mono', monospace; font-weight:700;">EXCHANGE PARA OPERAR</div>
+          <div class="field">
+            <select id="execExchange" onchange="toggleExecPanel()">
+              <option value="bitunix">Bitunix</option>
+              <option value="lbank">LBank</option>
+            </select>
+          </div>
           <div id="panel-bitunix">
             <div class="field"><input type="password" id="bitunixKey" placeholder="Bitunix API Key..." /></div>
             <div class="field"><input type="password" id="bitunixSecret" placeholder="Bitunix Secret Key..." /></div>
           </div>
 
-          <div style="font-size:10px; color:var(--accent); margin-top:12px; margin-bottom:6px; font-family:'Space Mono', monospace; font-weight:700;">CONEXIÓN LBANK (SEÑALES DE ORO)</div>
-          <div id="panel-lbank">
+          <div id="panel-lbank" style="display:none">
             <div class="field"><input type="password" id="lbankKey" placeholder="LBank API Key..." /></div>
             <div class="field"><input type="password" id="lbankSecret" placeholder="LBank Secret Key..." /></div>
           </div>
@@ -1314,7 +1319,22 @@ function checkSessionExpiry() {
 }
 setInterval(checkSessionExpiry, 60000);
 
+function toggleExecPanel() {
+  var ex = document.getElementById('execExchange').value;
+  document.getElementById('panel-bitunix').style.display = ex === 'bitunix' ? '' : 'none';
+  document.getElementById('panel-lbank').style.display = ex === 'lbank' ? '' : 'none';
+}
+
+function restoreExecExchange() {
+  var saved = localStorage.getItem('cm_execExchange') || 'bitunix';
+  var sel = document.getElementById('execExchange');
+  if (sel) sel.value = saved;
+  activeExchange = saved;
+  toggleExecPanel();
+}
+
 function loadSavedData() {
+  restoreExecExchange();
   var fields = ['telegramId', 'anthropicKey', 'bitunixKey', 'bitunixSecret', 'lbankKey', 'lbankSecret'];
   fields.forEach(function(f) {
     var val = localStorage.getItem('cm_' + f);
@@ -1356,8 +1376,8 @@ function doLogin() {
       document.getElementById('loginScreen').style.display = 'none';
       document.getElementById('appScreen').style.display = 'block';
       
-      // Independientemente de si entró por Bitunix o LBank, la conexión API interna queda en Bitunix
-      activeExchange = 'bitunix';
+      // Independientemente de si entró por Bitunix o LBank, la conexión API interna queda en el exchange elegido en Config
+      activeExchange = localStorage.getItem('cm_execExchange') || 'bitunix';
       document.body.className = 'active-bitunix';
       
       localStorage.setItem('cm_login_period', getCurrentPeriod());
@@ -1427,13 +1447,17 @@ function conectar() {
     if(el) localStorage.setItem('cm_' + f, el.value.trim());
   });
   
+  var execEx = document.getElementById('execExchange').value;
+  activeExchange = execEx;
+  localStorage.setItem('cm_execExchange', execEx);
+
   document.getElementById('statusDot').classList.add('live');
   document.getElementById('statusText').textContent = 'conectado · precios en vivo';
   
   var badge = document.getElementById('exchBadge');
   badge.style.display = 'inline-flex';
   badge.className = 'exch-badge bitunix';
-  badge.textContent = 'Bitunix';
+  badge.textContent = activeExchange === 'lbank' ? 'LBank' : 'Bitunix';
   
   showToast('Conectado y APIs guardadas', 'success');
   
@@ -1482,6 +1506,10 @@ function srvReq(url, body) {
 }
 
 function bitunixReq(ep, body) {
+  if (activeExchange !== 'bitunix') {
+      showToast('Ejecución en ' + activeExchange.toUpperCase() + ' todavía no disponible. Tus claves quedan guardadas.', 'error');
+      return Promise.resolve(null);
+  }
   var apiKey = document.getElementById('bitunixKey').value.trim();
   var secret = document.getElementById('bitunixSecret').value.trim();
   if (!apiKey || !secret) { 
